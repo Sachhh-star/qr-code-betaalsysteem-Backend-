@@ -424,7 +424,41 @@ Alle routes bekijken: `php artisan route:list`
 
 **Nog te verbeteren**
 - De JSON bevat nu ook velden die React niet nodig heeft, zoals `created_at`, `updated_at` en `pivot`. Met **API Resources** gaan we bepalen welke velden wel en niet meegestuurd worden.
-- `is_available` komt nu als `1` in plaats van `true`. Dat lossen we op met **casts** (Luoxi heeft die al gemaakt in zijn branch).
+- ~~`is_available` komt nu als `1` in plaats van `true`.~~ Opgelost in stap 16 met de **casts** van Luoxi.
+
+---
+
+### Stap 16 – Eerste Pull Request: verbeterd `Dish`-model van Luoxi (30 november)
+**Gedaan**
+- Luoxi werkte op de branch `feature/database` en verbeterde `app/Models/Dish.php`:
+  - **casts**: `price` altijd met 2 decimalen, `is_available` als `true`/`false`
+  - **return types** op de relaties (`: BelongsTo`, `: BelongsToMany`)
+  - een nieuwe relatie `orderItems()`
+- Op zijn branch ontstond een **merge conflict** met `main`. Luoxi heeft dat opgelost.
+- **Pull Request #1** gemaakt (`feature/database` → `main`).
+- Beam heeft de code **gereviewd** (geen conflict-tekens meer, casts en relaties kloppen) en een review-comment achtergelaten.
+- De PR is **gemerged** in `main`, en Beam heeft de wijziging opgehaald met `git pull`.
+
+**Getest**
+- GitHub gaf **"Able to merge"**: geen conflicten. ✅
+- `git pull` → `1 file changed, 19 insertions(+), 4 deletions(-)` in `Dish.php`. ✅
+- `GET /api/menu` geeft nu `"is_available": true` in plaats van `1`. ✅
+
+**Geleerd**
+- Een **branch** is een aparte versie van het project. Met `git pull` haal je alleen de nieuwste versie van je **eigen** branch op.
+- Een **merge conflict** ontstaat als twee mensen hetzelfde stuk code aanpassen. Je moet per stuk kiezen welke versie je houdt en de tekens `<<<<<<<`, `=======` en `>>>>>>>` weghalen. Controleer dat **voordat** je commit.
+- Met een **Pull Request** wordt code eerst **gecontroleerd** voordat hij in `main` komt. GitHub laat je je **eigen** PR niet goedkeuren: een ander moet reviewen.
+- Code delen gaat **altijd via Git**, nooit door bestanden te kopiëren.
+
+---
+
+## Samenwerken met Git
+
+1. **Altijd eerst** `git pull` voordat je begint met werken.
+2. Werk aan een eigen onderdeel. Niet tegelijk met iemand anders in hetzelfde bestand.
+3. Na elk stuk dat werkt: `git add .`, `git commit -m "..."` en `git push`.
+4. Werk je op een eigen branch? Maak dan op GitHub een **Pull Request** naar `main`. Beam (Git-beheer) controleert de code en merget hem.
+5. Na een merge conflict: conflict oplossen, zoeken op `<<<`, testen, en pas **daarna** committen.
 
 ---
 
@@ -445,6 +479,9 @@ Alle routes bekijken: `php artisan route:list`
 | 25-11 | Seeder voor tafels |
 | 26-11 | Seeder voor gerechten, teamwijziging en overstap naar React |
 | 26-11 | Alle seeders in DatabaseSeeder en installatie-instructies bijgewerkt |
+| 25-11 t/m 27-11 | (Luoxi, branch `feature/database`) Dish model: casts en relaties, merge conflict opgelost |
+| 30-11 | API aangezet en eerste endpoint GET /api/menu |
+| 30-11 | Merge pull request #1 van `feature/database` |
 
 ---
 
