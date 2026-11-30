@@ -112,6 +112,29 @@ Het volledige ontwerp staat in [`docs/erd.md`](docs/erd.md) en [`docs/ERD-datamo
 
 ---
 
+## API
+
+De backend is een **REST API** die **JSON** terugstuurt.
+
+**Waarom een eigen API?** De frontend (React) is een **aparte applicatie**. React kan niet zelf bij de database. Daarom vraagt React de gegevens op bij deze API. Zo kunnen frontend en backend los van elkaar gebouwd en getest worden.
+
+De enige **externe** API die we gebruiken is die van **Mollie of Stripe** (betalen in testmodus).
+
+### Endpoints
+
+| Methode | Adres | Wie | Wat | Status |
+|---|---|---|---|---|
+| `GET` | `/api/menu` | Gast | Menukaart: categorieën met gerechten en allergenen | ✅ klaar |
+| `GET` | `/api/tables/{qr_token}` | Gast | Bij welke tafel hoort deze QR-code? | ⏳ |
+| `POST` | `/api/orders` | Gast | Bestelling plaatsen | ⏳ |
+| `GET` | `/api/orders` | Keuken | Alle open bestellingen | ⏳ |
+| `PATCH` | `/api/orders/{id}` | Keuken | Status van een bestelling aanpassen | ⏳ |
+| `PATCH` | `/api/dishes/{id}` | Personeel | Gerecht op uitverkocht zetten | ⏳ |
+
+Alle routes bekijken: `php artisan route:list`
+
+---
+
 ## Logboek: wat is gedaan en hoe is het getest?
 
 ### Stap 1 – Laravel installeren (19 november)
@@ -379,6 +402,32 @@ Het volledige ontwerp staat in [`docs/erd.md`](docs/erd.md) en [`docs/ERD-datamo
 
 ---
 
+### Stap 15 – Eerste API-endpoint: `GET /api/menu` (30 november)
+**Gedaan**
+- De API aangezet met `php artisan install:api`. Daarmee kwamen het bestand `routes/api.php` en het pakket **Sanctum** erbij (voor het inloggen van personeel later), plus de tabel `personal_access_tokens`.
+- Controller gemaakt met `php artisan make:controller MenuController`.
+- In `MenuController` de functie `index()`:
+  `return Category::with('dishes.allergens')->orderBy('sort_order')->get();`
+- In `routes/api.php` de route:
+  `Route::get('/menu', [MenuController::class, 'index']);`
+
+**Getest**
+- `php artisan route:list` toont `GET api/menu → MenuController@index`. ✅
+- Server gestart met `php artisan serve` en `http://127.0.0.1:8000/api/menu` geopend in de browser. ✅
+- De browser toont **JSON** met de 4 categorieën in de goede volgorde (Voorgerecht eerst). In elke categorie staan de gerechten, en in elk gerecht de allergenen. Bijvoorbeeld: Tomatensoep → Gluten en Selderij. ✅
+
+**Waarom zo?**
+- Een **route** is het adres (welke URL naar welke controller gaat). Een **controller** haalt de gegevens op via de models en stuurt ze terug.
+- `with('dishes.allergens')` haalt de gerechten en allergenen **in één keer** mee. Zo hoeft React maar één verzoek te doen voor het hele menu.
+- `orderBy('sort_order')` zorgt voor de goede volgorde op de menukaart. `get()` haalt **alle** rijen op, `first()` zou er maar **één** geven.
+- Laravel zet models **automatisch** om naar JSON.
+
+**Nog te verbeteren**
+- De JSON bevat nu ook velden die React niet nodig heeft, zoals `created_at`, `updated_at` en `pivot`. Met **API Resources** gaan we bepalen welke velden wel en niet meegestuurd worden.
+- `is_available` komt nu als `1` in plaats van `true`. Dat lossen we op met **casts** (Luoxi heeft die al gemaakt in zijn branch).
+
+---
+
 ## Git-geschiedenis
 
 | Datum | Commit |
@@ -395,6 +444,7 @@ Het volledige ontwerp staat in [`docs/erd.md`](docs/erd.md) en [`docs/ERD-datamo
 | 25-11 | Seeder voor categorieën |
 | 25-11 | Seeder voor tafels |
 | 26-11 | Seeder voor gerechten, teamwijziging en overstap naar React |
+| 26-11 | Alle seeders in DatabaseSeeder en installatie-instructies bijgewerkt |
 
 ---
 
@@ -406,7 +456,9 @@ Het volledige ontwerp staat in [`docs/erd.md`](docs/erd.md) en [`docs/ERD-datamo
 - [x] Seeder voor tafels
 - [x] Seeder voor gerechten (met allergenen)
 - [x] Alle seeders samen in `DatabaseSeeder` en database schoon opbouwen
-- [ ] API-routes en controllers (JSON) – afspreken met Safa
+- [x] API aanzetten en eerste endpoint `GET /api/menu`
+- [ ] Velden in de JSON bepalen met API Resources
+- [ ] Overige API-endpoints (tafel, bestellen, keuken) – afspreken met Safa
 - [ ] Validatie van invoer
 - [ ] Inloggen voor personeel (Laravel Sanctum) en rechten per rol
 - [ ] QR-code per tafel
