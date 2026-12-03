@@ -133,6 +133,30 @@ De enige **externe** API die we gebruiken is die van **Mollie of Stripe** (betal
 
 Alle routes bekijken: `php artisan route:list`
 
+### Voorbeeld: `GET /api/menu`
+Alle antwoorden staan in een **`data`**-veld (standaard bij Laravel API Resources). In React gebruik je dus `response.data`.
+
+```json
+{
+  "data": [
+    {
+      "id": 1,
+      "name": "Voorgerecht",
+      "dishes": [
+        {
+          "id": 1,
+          "name": "Tomatensoep",
+          "description": "Huisgemaakte soep van verse tomaten",
+          "price": "6.50",
+          "is_available": true,
+          "allergens": ["Gluten", "Selderij"]
+        }
+      ]
+    }
+  ]
+}
+```
+
 ---
 
 ## Logboek: wat is gedaan en hoe is het getest?
@@ -452,6 +476,31 @@ Alle routes bekijken: `php artisan route:list`
 
 ---
 
+### Stap 17 – API Resources: zelf kiezen wat in de JSON staat (3 december)
+**Gedaan**
+- `php artisan make:resource DishResource`: per gerecht alleen `id`, `name`, `description`, `price`, `is_available` en de **namen** van de allergenen (`$this->allergens->pluck('name')`).
+- `php artisan make:resource CategoryResource`: per categorie `id`, `name` en de gerechten via `DishResource::collection($this->dishes)`.
+- `MenuController@index` geeft nu terug:
+  `CategoryResource::collection(Category::with('dishes.allergens')->orderBy('sort_order')->get())`
+
+**Getest**
+- `http://127.0.0.1:8000/api/menu` geeft de 4 categorieën met hun gerechten. ✅
+- `created_at`, `updated_at`, `category_id` en `pivot` staan **niet** meer in de JSON. ✅
+- Allergenen zijn een simpele lijst met namen, bijvoorbeeld `["Gluten", "Selderij"]`. ✅
+- `is_available` is `true` (door de casts uit PR #1). ✅
+- Alles staat in een `data`-veld. ✅
+
+**Fouten onderweg (en wat ik ervan leerde)**
+- `$this->dishes` in de **controller** gaf de fout *"Undefined property"*. In een **Resource** is `$this` het model (de categorie), maar in een **controller** is `$this` de controller zelf.
+- Een regel die iets ophaalt maar de uitkomst nergens gebruikt, doet niets. Alles moet in **één** `return`.
+- Fout *"No connection could be made ... 3306"*: MySQL in MAMP stond uit. Eerst MAMP starten, dan testen.
+
+**Waarom zo?**
+- Met een Resource bepalen **wij** welke velden naar buiten gaan. Minder data is overzichtelijker voor de frontend en **veiliger**: zo stuur je nooit per ongeluk gevoelige kolommen mee (zoals een wachtwoord-hash in `users`).
+- `::collection()` gebruik je voor een **lijst**, `new ...Resource()` voor **één** model.
+
+---
+
 ## Samenwerken met Git
 
 1. **Altijd eerst** `git pull` voordat je begint met werken.
@@ -482,6 +531,8 @@ Alle routes bekijken: `php artisan route:list`
 | 25-11 t/m 27-11 | (Luoxi, branch `feature/database`) Dish model: casts en relaties, merge conflict opgelost |
 | 30-11 | API aangezet en eerste endpoint GET /api/menu |
 | 30-11 | Merge pull request #1 van `feature/database` |
+| 30-11 | README: pull request en samenwerken met Git |
+| 03-12 | Resources maken, DishResource: velden voor de JSON gekozen |
 
 ---
 
@@ -494,7 +545,8 @@ Alle routes bekijken: `php artisan route:list`
 - [x] Seeder voor gerechten (met allergenen)
 - [x] Alle seeders samen in `DatabaseSeeder` en database schoon opbouwen
 - [x] API aanzetten en eerste endpoint `GET /api/menu`
-- [ ] Velden in de JSON bepalen met API Resources
+- [x] Velden in de JSON bepalen met API Resources
+- [ ] Pull Request `feature/auth` van Luoxi (inloggen personeel) reviewen en mergen
 - [ ] Overige API-endpoints (tafel, bestellen, keuken) – afspreken met Safa
 - [ ] Validatie van invoer
 - [ ] Inloggen voor personeel (Laravel Sanctum) en rechten per rol
