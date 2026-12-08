@@ -2,9 +2,11 @@
 
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\MenuController;
+use App\Http\Controllers\TableController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/menu', [MenuController::class, 'index']);
+Route::get('/tables/{qrToken}', [TableController::class, 'show']);
 
 Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:5,1');
 

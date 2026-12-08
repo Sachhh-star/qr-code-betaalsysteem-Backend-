@@ -125,7 +125,10 @@ De enige **externe** API die we gebruiken is die van **Mollie of Stripe** (betal
 | Methode | Adres | Wie | Wat | Status |
 |---|---|---|---|---|
 | `GET` | `/api/menu` | Gast | Menukaart: categorieën met gerechten en allergenen | ✅ klaar |
-| `GET` | `/api/tables/{qr_token}` | Gast | Bij welke tafel hoort deze QR-code? | ⏳ |
+| `POST` | `/api/login` | Personeel | Inloggen met e-mail en wachtwoord → token (max. 5 pogingen per minuut) | ✅ klaar |
+| `POST` | `/api/logout` | Personeel (ingelogd) | Uitloggen (token wordt ongeldig) | ✅ klaar |
+| `GET` | `/api/me` | Personeel (ingelogd) | Wie ben ik? (id, naam, e-mail, rol) | ✅ klaar |
+| `GET` | `/api/tables/{qr_token}` | Gast | Bij welke tafel hoort deze QR-code? Geeft `id` en `number`, of 404 | ✅ klaar |
 | `POST` | `/api/orders` | Gast | Bestelling plaatsen | ⏳ |
 | `GET` | `/api/orders` | Keuken | Alle open bestellingen | ⏳ |
 | `PATCH` | `/api/orders/{id}` | Keuken | Status van een bestelling aanpassen | ⏳ |
@@ -501,6 +504,61 @@ Alle antwoorden staan in een **`data`**-veld (standaard bij Laravel API Resource
 
 ---
 
+### Stap 18 – Inloggen voor personeel (Luoxi) samengevoegd (8 december)
+**Gedaan (door Luoxi, op branch `feature/auth`)**
+- `AuthController` met `login`, `logout` en `me`, met **Laravel Sanctum** (tokens).
+- `LoginRequest`: validatie van e-mail en wachtwoord.
+- `EnsureUserHasRole`-middleware en `User::hasRole()`, om straks routes per rol af te schermen.
+- `StaffUserSeeder` met 3 testaccounts: `beheerder@example.com`, `keuken@example.com`, `bediening@example.com` (wachtwoord `password`, **alleen voor testen**).
+
+**Gedaan (door Beam)**
+- De code gereviewd en met `git merge origin/feature/auth` samengevoegd in `main`, daarna gepusht.
+
+**Getest**
+- `php artisan migrate:fresh --seed` → ook `StaffUserSeeder ... DONE`. ✅
+- `php artisan route:list --path=api` → `api/login`, `api/logout`, `api/me`, `api/menu`. ✅
+- Inloggen als keuken met het goede wachtwoord → **200**, rol `keuken` en een token. ✅
+- Inloggen met een fout wachtwoord → **422** *"Onjuiste inloggegevens."* ✅
+- `/api/me` zonder token → **401** (geen toegang). ✅
+
+**Waarom zo? (beveiliging)**
+- Wachtwoorden worden gecontroleerd met `Hash::check`: ze staan **gehasht** in de database.
+- De foutmelding is altijd hetzelfde, zodat een aanvaller niet kan zien of een e-mailadres bestaat.
+- `throttle:5,1`: maximaal 5 inlogpogingen per minuut, tegen het raden van wachtwoorden.
+- Er gaan alleen veilige velden terug (`id`, `name`, `email`, `role`), nooit het wachtwoord.
+
+**Geleerd (Git)**
+- Een merge kan ook in de terminal: `git fetch origin` en `git merge origin/feature/auth`.
+- Opent Git de editor **vim**? Opslaan en afsluiten met `Esc` en daarna `:wq`. Of voorkom het met `git commit --no-edit`.
+
+---
+
+### Stap 19 – `GET /api/tables/{qr_token}`: welke tafel hoort bij de QR-code? (8 december)
+**Gedaan**
+- `php artisan make:controller TableController` met de methode `show(string $qrToken)`:
+  ```php
+  $table = RestaurantTable::where('qr_token', $qrToken)
+      ->where('is_active', true)
+      ->firstOrFail();
+  ```
+  en een JSON-antwoord met alleen `id` en `number` in `data`.
+- Route: `Route::get('/tables/{qrToken}', [TableController::class, 'show']);`
+
+**Getest**
+- Met de echte code van tafel 1 → `{"data":{"id":1,"number":1}}`. ✅
+- Met één letter veranderd → **404**. ✅
+- Zonder code (`/api/tables/`) → *"route could not be found"*. ✅
+
+**Fouten onderweg (en wat ik ervan leerde)**
+- `'id' => $table->id.` met een **punt** in plaats van een komma, en `'number'->` in plaats van `'number' =>`. PHP gaf **geen** syntax-fout, maar de JSON miste `number`. Daarom moet je altijd het **resultaat** testen, niet alleen of de code start.
+
+**Waarom zo?**
+- `firstOrFail()` geeft netjes een **404** als er geen tafel is. Met `first()` krijg je `null` en daarna een crash (500).
+- `where('is_active', true)`: een uitgezette tafel kan niet bestellen.
+- De `qr_token` sturen we **niet** terug, en ook geen datums: alleen wat de frontend nodig heeft.
+
+---
+
 ## Samenwerken met Git
 
 1. **Altijd eerst** `git pull` voordat je begint met werken.
@@ -533,6 +591,9 @@ Alle antwoorden staan in een **`data`**-veld (standaard bij Laravel API Resource
 | 30-11 | Merge pull request #1 van `feature/database` |
 | 30-11 | README: pull request en samenwerken met Git |
 | 03-12 | Resources maken, DishResource: velden voor de JSON gekozen |
+| 03-12 | CategoryResource en MenuController gebruikt API Resources |
+| 03-12 | (Luoxi, branch `feature/auth`) Inloggen voor personeel met Sanctum en rollen |
+| 08-12 | Merge van `feature/auth` in `main` |
 
 ---
 
@@ -546,7 +607,7 @@ Alle antwoorden staan in een **`data`**-veld (standaard bij Laravel API Resource
 - [x] Alle seeders samen in `DatabaseSeeder` en database schoon opbouwen
 - [x] API aanzetten en eerste endpoint `GET /api/menu`
 - [x] Velden in de JSON bepalen met API Resources
-- [ ] Pull Request `feature/auth` van Luoxi (inloggen personeel) reviewen en mergen
+- [x] Inloggen voor personeel (Luoxi, `feature/auth`) reviewen en mergen
 - [ ] Overige API-endpoints (tafel, bestellen, keuken) – afspreken met Safa
 - [ ] Validatie van invoer
 - [ ] Inloggen voor personeel (Laravel Sanctum) en rechten per rol
