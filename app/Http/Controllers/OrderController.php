@@ -3,10 +3,13 @@
 namespace App\Http\Controllers;
 
 use App\Http\Requests\StoreOrderRequest;
+use App\Http\Resources\OrderResource;
 use App\Models\Dish;
 use App\Models\Order;
 use App\Models\RestaurantTable;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 
 class OrderController extends Controller
 {
@@ -58,5 +61,25 @@ class OrderController extends Controller
             ],
         ], 201);
     }
-    //
+
+    public function index()
+    {
+        $orders = Order::with(['restaurantTable', 'orderItems.dish.allergens'])
+            ->where('status', '!=', 'uitgeserveerd')
+            ->orderBy('created_at')
+            ->get();
+
+            return OrderResource::collection($orders);
+    }
+
+        public function updateStatus(Request $request, Order $order)
+    {
+        $validated = $request->validate([
+            'status' => ['required', Rule::in(['nieuw', 'in_bereiding', 'klaar', 'uitgeserveerd'])],
+        ]);
+
+        $order->update(['status' => $validated['status']]);
+
+        return new OrderResource($order->load(['restaurantTable', 'orderItems.dish.allergens']));
+    }
 }

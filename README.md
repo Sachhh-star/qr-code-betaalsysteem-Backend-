@@ -130,8 +130,8 @@ De enige **externe** API die we gebruiken is die van **Mollie of Stripe** (betal
 | `GET` | `/api/me` | Personeel (ingelogd) | Wie ben ik? (id, naam, e-mail, rol) | ✅ klaar |
 | `GET` | `/api/tables/{qr_token}` | Gast | Bij welke tafel hoort deze QR-code? Geeft `id` en `number`, of 404 | ✅ klaar |
 | `POST` | `/api/orders` | Gast | Bestelling plaatsen (max. 10 per minuut). Geeft 201, of 422 bij foute invoer | ✅ klaar |
-| `GET` | `/api/orders` | Keuken | Alle open bestellingen | ⏳ |
-| `PATCH` | `/api/orders/{id}` | Keuken | Status van een bestelling aanpassen | ⏳ |
+| `GET` | `/api/orders` | Keuken, bediening, beheerder (ingelogd) | Alle open bestellingen, oudste eerst, met allergenen en opmerkingen | ✅ klaar |
+| `PATCH` | `/api/orders/{id}` | Keuken, bediening, beheerder (ingelogd) | Status aanpassen: `nieuw`, `in_bereiding`, `klaar`, `uitgeserveerd` | ✅ klaar |
 | `PATCH` | `/api/dishes/{id}` | Personeel | Gerecht op uitverkocht zetten | ⏳ |
 
 Alle routes bekijken: `php artisan route:list`
@@ -610,6 +610,73 @@ Daarna zijn alle testorders weer verwijderd.
 
 ---
 
+### Stap 21 – `GET /api/orders`: open bestellingen voor de keuken (9 december)
+**Gedaan**
+- `php artisan make:resource OrderResource`: per bestelling `id`, `table_number`, `status`, `total_price`, `created_at` en `items` (naam, aantal, opmerking, allergenen).
+- `OrderController@index`:
+  ```php
+  Order::with(['restaurantTable', 'orderItems.dish.allergens'])
+      ->where('status', '!=', 'uitgeserveerd')
+      ->orderBy('created_at')
+      ->get();
+  ```
+- Route **binnen** `auth:sanctum` én binnen `role:keuken,bediening,beheerder`.
+
+**Getest**
+- Zonder token → **401**. ✅ Een gast kan de bestellingen van andere tafels niet zien.
+- Ingelogd als `keuken@example.com` → **200** met bestelling 4: tafel 1, status `nieuw`, *2× Pizza Margherita, zonder ui, Gluten en Melk*. ✅
+
+**Fouten onderweg (en wat ik ervan leerde)**
+- De `role`-groep stond eerst **buiten** de `auth:sanctum`-groep. Dan controleert niemand de token, weet Laravel niet wie je bent, en krijgt **iedereen** 403 (ook de keuken). Eerst **inloggen** controleren, dan de **rol**: de groepen moeten **in elkaar**.
+
+**Waarom zo?**
+- Twee controles: `auth:sanctum` (ingelogd? anders 401) en `role:...` (juiste rol? anders 403).
+
+**Zelf testen in PowerShell (tweede terminal, server draait)**
+```powershell
+$login = Invoke-RestMethod -Method Post -Uri http://127.0.0.1:8000/api/login -ContentType "application/json" -Body '{"email":"keuken@example.com","password":"password"}'
+(Invoke-RestMethod -Uri http://127.0.0.1:8000/api/orders -Headers @{ Authorization = "Bearer $($login.token)"; Accept = "application/json" }).data
+```
+- `with(...)` haalt alle relaties in één keer op, in plaats van een extra query per bestelling.
+- De oudste bestelling staat bovenaan (US-07), en het keukenscherm uit de mockup toont allergenen en opmerkingen per gerecht.
+
+---
+
+### Stap 22 – `PATCH /api/orders/{order}`: status aanpassen (9 december)
+**Gedaan**
+- `OrderController@updateStatus(Request $request, Order $order)`:
+  ```php
+  $validated = $request->validate([
+      'status' => ['required', Rule::in(['nieuw', 'in_bereiding', 'klaar', 'uitgeserveerd'])],
+  ]);
+  $order->update(['status' => $validated['status']]);
+  return new OrderResource($order->load(['restaurantTable', 'orderItems.dish.allergens']));
+  ```
+- Route binnen de `role`-groep: `Route::patch('/orders/{order}', [OrderController::class, 'updateStatus']);`
+
+**Getest**
+| Test | Verwacht | Resultaat |
+|---|---|---|
+| Keuken zet bestelling op `in_bereiding` | 200 | ✅ 200, status `in_bereiding` |
+| Status `lekker` | 422 | ✅ 422 |
+| Bestelling 999 (bestaat niet) | 404 | ✅ 404 |
+| Zonder token | 401 | ✅ 401 |
+
+**Fouten onderweg (en wat ik ervan leerde)**
+- Eerst getest voordat de code er stond → overal **404**. Controleer met `php artisan route:list` of een route bestaat.
+
+**Waarom zo?**
+- **Route model binding**: door `{order}` in de route en `Order $order` in de functie zoekt Laravel zelf de bestelling. Bestaat hij niet, dan volgt automatisch een 404.
+- **`Rule::in`**: de database heeft al een `enum`, maar zonder controle in PHP zou een foute status een database-fout (500) geven. Nu krijgt de gebruiker een nette **422** met uitleg.
+- `new OrderResource(...)` voor **één** bestelling, `OrderResource::collection(...)` voor een **lijst**.
+
+**Zelf testen in PowerShell**
+```powershell
+(Invoke-RestMethod -Method Patch -Uri http://127.0.0.1:8000/api/orders/4 -ContentType "application/json" -Body '{"status":"in_bereiding"}' -Headers @{ Authorization = "Bearer $($login.token)"; Accept = "application/json" }).data
+```
+
+---
+
 ## Samenwerken met Git
 
 1. **Altijd eerst** `git pull` voordat je begint met werken.
@@ -661,7 +728,7 @@ Daarna zijn alle testorders weer verwijderd.
 - [x] Inloggen voor personeel (Luoxi, `feature/auth`) reviewen en mergen
 - [x] `GET /api/tables/{qr_token}`
 - [x] `POST /api/orders` met validatie (FormRequest)
-- [ ] Keuken: `GET /api/orders` en `PATCH /api/orders/{id}` (alleen ingelogd, rol keuken)
+- [x] Keuken: `GET /api/orders` en `PATCH /api/orders/{id}` (alleen ingelogd personeel)
 - [ ] Gerecht op uitverkocht zetten: `PATCH /api/dishes/{id}`
 - [ ] Foutmeldingen van de validatie in het Nederlands
 - [ ] Inloggen voor personeel (Laravel Sanctum) en rechten per rol
