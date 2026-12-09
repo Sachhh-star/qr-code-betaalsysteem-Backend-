@@ -132,7 +132,7 @@ De enige **externe** API die we gebruiken is die van **Mollie of Stripe** (betal
 | `POST` | `/api/orders` | Gast | Bestelling plaatsen (max. 10 per minuut). Geeft 201, of 422 bij foute invoer | ✅ klaar |
 | `GET` | `/api/orders` | Keuken, bediening, beheerder (ingelogd) | Alle open bestellingen, oudste eerst, met allergenen en opmerkingen | ✅ klaar |
 | `PATCH` | `/api/orders/{id}` | Keuken, bediening, beheerder (ingelogd) | Status aanpassen: `nieuw`, `in_bereiding`, `klaar`, `uitgeserveerd` | ✅ klaar |
-| `PATCH` | `/api/dishes/{id}` | Personeel | Gerecht op uitverkocht zetten | ⏳ |
+| `PATCH` | `/api/dishes/{id}` | Keuken, bediening, beheerder (ingelogd) | Gerecht op uitverkocht of weer beschikbaar zetten (`is_available`) | ✅ klaar |
 
 Alle routes bekijken: `php artisan route:list`
 
@@ -677,6 +677,32 @@ $login = Invoke-RestMethod -Method Post -Uri http://127.0.0.1:8000/api/login -Co
 
 ---
 
+### Stap 23 – `PATCH /api/dishes/{dish}`: gerecht op uitverkocht (9 december)
+**Gedaan**
+- `php artisan make:controller DishController` met `updateAvailability(Request $request, Dish $dish)`:
+  ```php
+  $validated = $request->validate(['is_available' => ['required', 'boolean']]);
+  $dish->update(['is_available' => $validated['is_available']]);
+  return new DishResource($dish->load('allergens'));
+  ```
+- Route binnen `auth:sanctum` + `role:keuken,bediening,beheerder`:
+  `Route::patch('/dishes/{dish}', [DishController::class, 'updateAvailability']);`
+
+**Getest (door Beam, in PowerShell)**
+| Test | Resultaat |
+|---|---|
+| `route:list` | ✅ 9 routes, met `PATCH api/dishes/{dish}` |
+| Cola (id 8) op `is_available: false` | ✅ `is_available : False` |
+| Als gast Cola bestellen | ✅ **422**: de controle uit stap 20 (*"Cola is uitverkocht"*) werkt samen met dit endpoint |
+| Cola weer op `is_available: true` | ✅ `is_available : True` |
+
+**Waarom zo?**
+- Alleen ingelogd personeel mag dit. Anders kan iedereen met een telefoon het hele menu op uitverkocht zetten.
+- Dezelfde opbouw als stap 22: route model binding, korte validatie (`boolean`), en de bestaande `DishResource` als antwoord.
+- Dit is de schakelaar **Beschikbaar / Uitverkocht** uit de admin-mockup (US-10).
+
+---
+
 ## Samenwerken met Git
 
 1. **Altijd eerst** `git pull` voordat je begint met werken.
@@ -729,7 +755,7 @@ $login = Invoke-RestMethod -Method Post -Uri http://127.0.0.1:8000/api/login -Co
 - [x] `GET /api/tables/{qr_token}`
 - [x] `POST /api/orders` met validatie (FormRequest)
 - [x] Keuken: `GET /api/orders` en `PATCH /api/orders/{id}` (alleen ingelogd personeel)
-- [ ] Gerecht op uitverkocht zetten: `PATCH /api/dishes/{id}`
+- [x] Gerecht op uitverkocht zetten: `PATCH /api/dishes/{id}`
 - [ ] Foutmeldingen van de validatie in het Nederlands
 - [ ] Inloggen voor personeel (Laravel Sanctum) en rechten per rol
 - [ ] QR-code per tafel

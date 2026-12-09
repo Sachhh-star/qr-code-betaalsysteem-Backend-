@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\AuthController;
+use App\Http\Controllers\DishController;
 use App\Http\Controllers\MenuController;
 use App\Http\Controllers\OrderController;
 use App\Http\Controllers\TableController;
@@ -11,6 +12,7 @@ Route::get('/tables/{qrToken}', [TableController::class, 'show']);
 
 Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:5,1');
 Route::post('/orders', [OrderController::class, 'store'])->middleware('throttle:10,1');
+Route::patch('/dishes/{dish}', [DishController::class, 'updateAvailability']);
 
 Route::middleware('auth:sanctum')->group(function () {
     Route::post('/logout', [AuthController::class, 'logout']);
