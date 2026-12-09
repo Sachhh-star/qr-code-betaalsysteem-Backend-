@@ -30,8 +30,8 @@ Dit is de **backend**: een REST API in Laravel die JSON terugstuurt naar de Reac
 | Frontend | React (aparte app en repository) |
 | Communicatie | REST API met JSON |
 | Testen | Pest |
-| Betalen | Mollie of Stripe (alleen testmodus) – nog te bouwen |
-| Realtime keukenscherm | WebSockets – nog te bouwen |
+| Betalen | **Stripe** (alleen testmodus), via Stripe Checkout – nog te bouwen |
+| Realtime keukenscherm | WebSockets met **Laravel Reverb** (kanaal `kitchen`, poort 8080) |
 
 ---
 
@@ -108,7 +108,7 @@ Het volledige ontwerp staat in [`docs/erd.md`](docs/erd.md) en [`docs/ERD-datamo
 | `allergen_dish` | – | Koppeltabel: welk gerecht heeft welke allergenen |
 | `orders` | `Order` | Bestelling van een tafel met een status voor de keuken |
 | `order_items` | `OrderItem` | Regels van een bestelling (gerecht, aantal, prijs) |
-| `payments` | `Payment` | Betaalpogingen via Mollie of Stripe |
+| `payments` | `Payment` | Betaalpogingen via Stripe |
 
 ---
 
@@ -118,7 +118,7 @@ De backend is een **REST API** die **JSON** terugstuurt.
 
 **Waarom een eigen API?** De frontend (React) is een **aparte applicatie**. React kan niet zelf bij de database. Daarom vraagt React de gegevens op bij deze API. Zo kunnen frontend en backend los van elkaar gebouwd en getest worden.
 
-De enige **externe** API die we gebruiken is die van **Mollie of Stripe** (betalen in testmodus).
+De enige **externe** API die we gebruiken is die van **Stripe** (betalen in testmodus). De opdracht laat de keuze tussen Mollie en Stripe; het team koos Stripe (9 december).
 
 ### Endpoints
 
@@ -743,6 +743,37 @@ Open `tafel1.svg` in de browser en scan hem met een telefoon. Verwijder het best
 
 ---
 
+### Stap 25 – Realtime keuken met Laravel Reverb (9 december)
+**Gedaan**
+- `php artisan install:broadcasting` → gekozen voor **Reverb**, Node-pakketten **niet** in de backend (die horen in de frontend).
+  Daardoor kwamen `config/reverb.php`, `config/broadcasting.php`, `routes/channels.php` en de `REVERB_...`-instellingen in `.env`.
+- `php artisan make:event OrderChanged`: een event dat **meteen** (`ShouldBroadcastNow`) wordt uitgezonden op het openbare kanaal **`kitchen`**, met de naam **`order.changed`**, en **alleen** `id` en `status` meestuurt.
+- In `OrderController` wordt het event afgevuurd:
+  - in `store`, **na** de transaction (nieuwe bestelling)
+  - in `updateStatus`, **na** het opslaan (nieuwe status)
+  ```php
+  rescue(fn () => OrderChanged::dispatch($order));
+  ```
+
+**Getest**
+- Bestelling geplaatst via PowerShell → **201** (bestelling 6). ✅
+- Met een klein WebSocket-script meegeluisterd op het kanaal `kitchen` en een statuswijziging gedaan → ontvangen:
+  `order.changed {"id":6,"status":"in_bereiding"}` ✅
+- Geen fouten in `storage/logs/laravel.log`. ✅
+
+**Waarom zo?**
+- **Veilig:** het kanaal is openbaar, maar er gaat alleen een `id` en een `status` over. De keuken haalt de details daarna op met `GET /api/orders`, **met** token. Een buitenstaander die meeluistert, ziet dus geen bestellingen of opmerkingen.
+- **Na** het opslaan uitzenden: anders krijgt de keuken een seintje over een bestelling die (nog) niet bestaat, of over de oude status.
+- **`rescue(...)`**: staat Reverb uit, dan gaat het bestellen gewoon door. Bestellen is belangrijker dan het seintje.
+
+**Starten**
+Naast `php artisan serve` moet ook Reverb draaien (in een eigen terminal):
+```bash
+php artisan reverb:start --debug
+```
+
+---
+
 ## Samenwerken met Git
 
 1. **Altijd eerst** `git pull` voordat je begint met werken.
@@ -799,7 +830,8 @@ Open `tafel1.svg` in de browser en scan hem met een telefoon. Verwijder het best
 - [ ] Foutmeldingen van de validatie in het Nederlands
 - [ ] Inloggen voor personeel (Laravel Sanctum) en rechten per rol
 - [x] QR-code per tafel
-- [ ] Realtime keukenscherm (WebSockets)
-- [ ] Betalen met Mollie of Stripe (testmodus)
+- [x] Realtime seintje voor de keuken (Reverb, kanaal `kitchen`)
+- [ ] Keukenscherm in React dat luistert naar `order.changed`
+- [ ] Betalen met Stripe (testmodus)
 - [ ] Tests met Pest
 - [ ] Beveiliging controleren (SQL-injectie, XSS)
