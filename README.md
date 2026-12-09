@@ -84,6 +84,10 @@ Dit is de **backend**: een REST API in Laravel die JSON terugstuurt naar de Reac
    php artisan serve
    ```
    De backend draait nu op `http://127.0.0.1:8000`.
+8. Draai de automatische tests (gebruikt een **aparte** database in het geheugen, je echte data blijft veilig):
+   ```bash
+   php artisan test
+   ```
 
 > ⚠️ **Let op:** het bestand `.env` staat **niet** in Git, omdat er wachtwoorden in staan. Iedereen maakt zijn eigen `.env` op basis van `.env.example`.
 
@@ -815,6 +819,33 @@ php artisan reverb:start --debug
 
 ---
 
+### Stap 27 – Automatische tests met Pest (9 december)
+**Gedaan**
+- In `tests/Pest.php` staat `->use(RefreshDatabase::class)`: elke test begint met een **schone** test-database. De tests gebruiken SQLite in het geheugen (`phpunit.xml`), dus de echte MySQL-database blijft onaangeraakt.
+- 4 testbestanden in `tests/Feature`, met `beforeEach` (seeden en klaarzetten) en `Sanctum::actingAs(...)` (doen alsof iemand ingelogd is).
+
+| Bestand | Wat wordt getest |
+|---|---|
+| `MenuTest` | 4 categorieën in de goede volgorde; allergenen bij een gerecht |
+| `OrderTest` | bestellen werkt en de prijs komt uit de database (nepprijs genegeerd); negatief aantal → 422; onbekende tafel → 422; uitverkocht → 422 **en geen halve bestelling** |
+| `StaffTest` | gast zonder login → 401; keuken ziet bestellingen met allergenen; status aanpassen (onbekende status → 422); gast kan niets op uitverkocht zetten → 401; keuken wel; QR-code: keuken → 403, beheerder → 200 + SVG |
+| `PaymentTest` | andere tafel betaalt → 403; al betaald → 422; onbekende `session_id` → 404; al betaald → `betaald` zonder Stripe te vragen |
+
+**Getest**
+- `php artisan test` → ✅ **18 passed (44 assertions)** in minder dan 1 seconde.
+
+**Fouten onderweg (en wat ik ervan leerde)**
+- In `tests/Pest.php` stond het blok `pest()->extend(...)` per ongeluk **twee keer** → fout *"Test case can not be used ... already uses the test case"*. Bij aanpassen verander je de bestaande regel, je typt er geen kopie bij.
+- `make:test` twee keer draaien geeft *"Test already exists"*: dat is geen probleem, het bestand is er al.
+
+**Waarom zo?**
+- Een test heeft altijd 2 stappen: **doen** (verzoek sturen) en **controleren** (`assert...`).
+- **401** = de server weet niet wie je bent (authenticatie). **403** = de server weet wie je bent, maar je mag het niet (autorisatie).
+- Een echte Stripe-betaling testen we niet automatisch: daarvoor moet een mens op *Pay* klikken en is internet nodig. We testen wel alle **beveiligingschecks** die vóór Stripe gebeuren. De echte betaling is met de hand getest (stap 26).
+- Deze tests zijn het bewijs voor het **testplan** (Marouf).
+
+---
+
 ## Samenwerken met Git
 
 1. **Altijd eerst** `git pull` voordat je begint met werken.
@@ -869,10 +900,10 @@ php artisan reverb:start --debug
 - [x] Keuken: `GET /api/orders` en `PATCH /api/orders/{id}` (alleen ingelogd personeel)
 - [x] Gerecht op uitverkocht zetten: `PATCH /api/dishes/{id}`
 - [ ] Foutmeldingen van de validatie in het Nederlands
-- [ ] Inloggen voor personeel (Laravel Sanctum) en rechten per rol
+- [x] Inloggen voor personeel (Laravel Sanctum) en rechten per rol
 - [x] QR-code per tafel
 - [x] Realtime seintje voor de keuken (Reverb, kanaal `kitchen`)
 - [ ] Keukenscherm in React dat luistert naar `order.changed`
 - [x] Betalen met Stripe (testmodus)
-- [ ] Tests met Pest
+- [x] Tests met Pest (18 tests)
 - [ ] Beveiliging controleren (SQL-injectie, XSS)
