@@ -133,6 +133,7 @@ De enige **externe** API die we gebruiken is die van **Mollie of Stripe** (betal
 | `GET` | `/api/orders` | Keuken, bediening, beheerder (ingelogd) | Alle open bestellingen, oudste eerst, met allergenen en opmerkingen | ✅ klaar |
 | `PATCH` | `/api/orders/{id}` | Keuken, bediening, beheerder (ingelogd) | Status aanpassen: `nieuw`, `in_bereiding`, `klaar`, `uitgeserveerd` | ✅ klaar |
 | `PATCH` | `/api/dishes/{id}` | Keuken, bediening, beheerder (ingelogd) | Gerecht op uitverkocht of weer beschikbaar zetten (`is_available`) | ✅ klaar |
+| `GET` | `/api/tables/{id}/qr` | Beheerder (ingelogd) | QR-code van een tafel als SVG-afbeelding | ✅ klaar |
 
 Alle routes bekijken: `php artisan route:list`
 
@@ -701,6 +702,45 @@ $login = Invoke-RestMethod -Method Post -Uri http://127.0.0.1:8000/api/login -Co
 - Dezelfde opbouw als stap 22: route model binding, korte validatie (`boolean`), en de bestaande `DishResource` als antwoord.
 - Dit is de schakelaar **Beschikbaar / Uitverkocht** uit de admin-mockup (US-10).
 
+**Fout gevonden en opgelost (9 december)**
+- De route `PATCH /dishes/{dish}` stond eerst **ook buiten** de beveiligde groep. Daardoor kon iedereen, zonder in te loggen, gerechten op uitverkocht zetten. De open regel is verwijderd. Getest: zonder token → **401**. ✅
+- **Les:** test een beveiligd endpoint altijd **ook zonder token**.
+
+---
+
+### Stap 24 – QR-code per tafel (9 december)
+**Gedaan**
+- Pakket geïnstalleerd: `composer require chillerlan/php-qrcode` (versie 6).
+- Instelling voor het adres van de frontend:
+  - `.env` en `.env.example`: `FRONTEND_URL=http://localhost:5173`
+  - `config/app.php`: `'frontend_url' => env('FRONTEND_URL', 'http://localhost:5173'),`
+- `TableController@qr(RestaurantTable $table)`: maakt een QR-code (SVG) met de link `FRONTEND_URL/tafel/{qr_token}`.
+- Route alleen voor de beheerder: `role:beheerder` → `GET /api/tables/{table}/qr`.
+- In `bootstrap/app.php`: `$middleware->redirectGuestsTo(fn () => null);`
+
+**Getest**
+| Test | Resultaat |
+|---|---|
+| Zonder token | ✅ **401** `{"message":"Unauthenticated."}` |
+| Als beheerder | ✅ **200**, `Content-Type: image/svg+xml` (een QR-code) |
+| Als keuken | ✅ **403** (alleen de beheerder mag QR-codes downloaden) |
+
+**Fouten onderweg (en wat ik ervan leerde)**
+- Eerst gaf de QR-route een **500** (*"Route [login] not defined"*). Er werd geen geldige token meegestuurd, en Laravel probeerde naar een **inlogpagina** te sturen die in een API niet bestaat. Met `redirectGuestsTo(fn () => null)` krijg je nu een nette **401**.
+- Bij het plakken in `bootstrap/app.php` raakte het blok `withExceptions` kwijt. Dat blok zorgt dat API-fouten als JSON terugkomen. Les: plak alleen de regel die erbij moet.
+
+**Waarom zo?**
+- In de QR-code staat de **geheime `qr_token`** en niet het tafelnummer. Zo kan niemand thuis een link voor een andere tafel raden.
+- Het adres van de frontend staat in `.env`, omdat het op een echte server anders is dan `localhost:5173`.
+- SVG blijft scherp, hoe groot je de QR-code ook print.
+
+**Zelf testen in PowerShell**
+```powershell
+$admin = Invoke-RestMethod -Method Post -Uri http://127.0.0.1:8000/api/login -ContentType "application/json" -Body '{"email":"beheerder@example.com","password":"password"}'
+Invoke-WebRequest -Uri http://127.0.0.1:8000/api/tables/1/qr -Headers @{ Authorization = "Bearer $($admin.token)" } -OutFile tafel1.svg
+```
+Open `tafel1.svg` in de browser en scan hem met een telefoon. Verwijder het bestand daarna weer.
+
 ---
 
 ## Samenwerken met Git
@@ -758,7 +798,7 @@ $login = Invoke-RestMethod -Method Post -Uri http://127.0.0.1:8000/api/login -Co
 - [x] Gerecht op uitverkocht zetten: `PATCH /api/dishes/{id}`
 - [ ] Foutmeldingen van de validatie in het Nederlands
 - [ ] Inloggen voor personeel (Laravel Sanctum) en rechten per rol
-- [ ] QR-code per tafel
+- [x] QR-code per tafel
 - [ ] Realtime keukenscherm (WebSockets)
 - [ ] Betalen met Mollie of Stripe (testmodus)
 - [ ] Tests met Pest

@@ -12,7 +12,6 @@ Route::get('/tables/{qrToken}', [TableController::class, 'show']);
 
 Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:5,1');
 Route::post('/orders', [OrderController::class, 'store'])->middleware('throttle:10,1');
-Route::patch('/dishes/{dish}', [DishController::class, 'updateAvailability']);
 
 Route::middleware('auth:sanctum')->group(function () {
     Route::post('/logout', [AuthController::class, 'logout']);
@@ -20,5 +19,9 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::middleware('role:keuken,bediening,beheerder')->group(function () {
         Route::get('/orders', [OrderController::class, 'index']);
         Route::patch('/orders/{order}', [OrderController::class, 'updateStatus']);
+        Route::patch('/dishes/{dish}', [DishController::class, 'updateAvailability']);
+    });
+        Route::middleware('role:beheerder')->group(function () {
+        Route::get('/tables/{table}/qr', [TableController::class, 'qr']);
     });
 });
