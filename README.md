@@ -134,6 +134,8 @@ De enige **externe** API die we gebruiken is die van **Stripe** (betalen in test
 | `PATCH` | `/api/orders/{id}` | Keuken, bediening, beheerder (ingelogd) | Status aanpassen: `nieuw`, `in_bereiding`, `klaar`, `uitgeserveerd` | ✅ klaar |
 | `PATCH` | `/api/dishes/{id}` | Keuken, bediening, beheerder (ingelogd) | Gerecht op uitverkocht of weer beschikbaar zetten (`is_available`) | ✅ klaar |
 | `GET` | `/api/tables/{id}/qr` | Beheerder (ingelogd) | QR-code van een tafel als SVG-afbeelding | ✅ klaar |
+| `POST` | `/api/orders/{id}/checkout` | Gast (met `qr_token` van de tafel) | Stripe-betaalpagina maken → `checkout_url` | ✅ klaar |
+| `GET` | `/api/payments/verify?session_id=...` | Gast | Bij Stripe nagaan of er echt betaald is → `open` of `betaald` | ✅ klaar |
 
 Alle routes bekijken: `php artisan route:list`
 
@@ -774,6 +776,45 @@ php artisan reverb:start --debug
 
 ---
 
+### Stap 26 – Betalen met Stripe (testmodus) (9 december)
+**Keuze:** de opdracht laat Mollie of Stripe toe. Het team koos **Stripe**, met **Stripe Checkout**: Stripe toont zelf de betaalpagina, dus wij zien en bewaren nooit kaartgegevens.
+
+**Gedaan**
+- Stripe-account in **testmodus** (Sandbox) aangemaakt.
+- `composer require stripe/stripe-php`
+- Sleutels in `.env` (`STRIPE_SECRET`, `STRIPE_KEY`); in `.env.example` alleen de **lege** namen. In `config/services.php` een blok `'stripe'`.
+- `PaymentController@checkout(Request, Order)`:
+  - controleert de `qr_token` van de tafel (anders 403) en of de bestelling al betaald is (dan 422)
+  - maakt bij Stripe een Checkout Session met de bestelregels (bedragen in **centen**, uit de database)
+  - `success_url` → `FRONTEND_URL/betaald?session_id={CHECKOUT_SESSION_ID}`, `cancel_url` → terug naar het menu van de tafel
+  - slaat een `Payment` op met status `open`
+- `PaymentController@verify(Request)`: zoekt de betaling op `session_id`, vraagt **aan Stripe** of hij `paid` is, en zet hem dan op `betaald`.
+- Routes buiten `auth:sanctum` (de gast betaalt), met `throttle:10,1` op checkout.
+
+**Getest**
+| Test | Resultaat |
+|---|---|
+| Checkout met verkeerde `qr_token` | ✅ 403 *"Deze bestelling hoort niet bij jouw tafel."* |
+| Checkout voor bestelling 999 | ✅ 404 |
+| Checkout met de goede `qr_token` | ✅ link naar de betaalpagina van Stripe (Sandbox), met *Tomatensoep € 6,50* |
+| Verify **vóór** het betalen | ✅ `open` (Stripe: `unpaid`) |
+| Betaald met testkaart `4242 4242 4242 4242` | ✅ Stripe stuurt terug naar `localhost:5173/betaald?session_id=...` |
+| Verify **na** het betalen | ✅ `{"order_id":6,"status":"betaald","amount":"6.50"}` |
+| Nog een keer betalen voor dezelfde bestelling | ✅ 422 *"Deze bestelling is al betaald."* |
+
+**Fouten onderweg (en wat ik ervan leerde)**
+- De checkout-route stond eerst **binnen** `auth:sanctum`. Dan kan een gast (die niet inlogt) nooit betalen. Gast-routes staan **buiten** de groep en worden beveiligd met de `qr_token`.
+- Mijn echte sleutels stonden eerst ook in `.env.example`. Dat bestand gaat naar GitHub, dus daar mogen alleen **lege** waarden in. Dit is gezien en opgelost vóór de commit.
+- Een geheime sleutel deel je nooit in een chat of op een screenshot. Gebeurt dat toch, dan **rol** je de sleutel in het Stripe-dashboard.
+- Alleen de betaalpagina **openen** is niet genoeg: je moet echt op **Pay** klikken.
+
+**Waarom zo? (beveiliging)**
+- We vertrouwen **niet** op de browser: iedereen kan zelf `/betaald?session_id=...` openen. Alleen het antwoord van **Stripe** telt.
+- De bedragen komen uit `order_items` in onze database, nooit uit de frontend.
+- De secret key staat alleen in `.env` en wordt gelezen met `config('services.stripe.secret')`.
+
+---
+
 ## Samenwerken met Git
 
 1. **Altijd eerst** `git pull` voordat je begint met werken.
@@ -832,6 +873,6 @@ php artisan reverb:start --debug
 - [x] QR-code per tafel
 - [x] Realtime seintje voor de keuken (Reverb, kanaal `kitchen`)
 - [ ] Keukenscherm in React dat luistert naar `order.changed`
-- [ ] Betalen met Stripe (testmodus)
+- [x] Betalen met Stripe (testmodus)
 - [ ] Tests met Pest
 - [ ] Beveiliging controleren (SQL-injectie, XSS)
