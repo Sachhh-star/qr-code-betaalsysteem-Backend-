@@ -129,7 +129,7 @@ De enige **externe** API die we gebruiken is die van **Mollie of Stripe** (betal
 | `POST` | `/api/logout` | Personeel (ingelogd) | Uitloggen (token wordt ongeldig) | ✅ klaar |
 | `GET` | `/api/me` | Personeel (ingelogd) | Wie ben ik? (id, naam, e-mail, rol) | ✅ klaar |
 | `GET` | `/api/tables/{qr_token}` | Gast | Bij welke tafel hoort deze QR-code? Geeft `id` en `number`, of 404 | ✅ klaar |
-| `POST` | `/api/orders` | Gast | Bestelling plaatsen | ⏳ |
+| `POST` | `/api/orders` | Gast | Bestelling plaatsen (max. 10 per minuut). Geeft 201, of 422 bij foute invoer | ✅ klaar |
 | `GET` | `/api/orders` | Keuken | Alle open bestellingen | ⏳ |
 | `PATCH` | `/api/orders/{id}` | Keuken | Status van een bestelling aanpassen | ⏳ |
 | `PATCH` | `/api/dishes/{id}` | Personeel | Gerecht op uitverkocht zetten | ⏳ |
@@ -559,6 +559,57 @@ Alle antwoorden staan in een **`data`**-veld (standaard bij Laravel API Resource
 
 ---
 
+### Stap 20 – `POST /api/orders`: een bestelling opslaan (8–9 december)
+**Gedaan**
+- `php artisan make:request StoreOrderRequest` met de validatieregels:
+  ```php
+  'qr_token' => ['required', 'string', 'exists:restaurant_tables,qr_token'],
+  'items' => ['required', 'array', 'min:1'],
+  'items.*.dish_id' => ['required', 'integer', 'exists:dishes,id'],
+  'items.*.quantity' => ['required', 'integer', 'min:1', 'max:20'],
+  'items.*.note' => ['nullable', 'string', 'max:255'],
+  ```
+  en `authorize()` op `true` (een gast hoeft niet in te loggen).
+- `php artisan make:controller OrderController` met de methode `store`:
+  1. tafel opzoeken met de `qr_token` (`firstOrFail`)
+  2. in een `DB::transaction` een `Order` maken met status `nieuw`
+  3. per item het gerecht opzoeken; uitverkocht → `abort(422, "... is uitverkocht.")`
+  4. een `OrderItem` maken met `unit_price` **uit de database**
+  5. het totaal uitrekenen en opslaan
+  6. antwoord **201** met `id`, `table_number`, `status` en `total_price`
+- Route: `Route::post('/orders', [OrderController::class, 'store'])->middleware('throttle:10,1');`
+
+**Voorbeeld van wat React stuurt**
+```json
+{
+  "qr_token": "N5p7ZOxDHAsOypKdoxqmLN1NUl1EvQb9",
+  "items": [
+    { "dish_id": 3, "quantity": 2, "note": "zonder ui" },
+    { "dish_id": 8, "quantity": 1 }
+  ]
+}
+```
+
+**Getest**
+| Test | Verwacht | Resultaat |
+|---|---|---|
+| 2× Pizza (zonder ui) + 1× Cola voor tafel 1 | 201, totaal € 28,00 | ✅ 201, in de database: status `nieuw`, totaal 28.00, 2 regels, opmerking *zonder ui* |
+| Hacker stuurt zelf `unit_price: 0.01` en `total_price: 0.01` | wordt genegeerd | ✅ totaal 12.50 (prijs uit de database) |
+| `quantity: -5` | 422 | ✅ *"must be at least 1"* |
+| Onbekende `qr_token` | 422 | ✅ *"The selected qr token is invalid"* |
+| Lege `items` | 422 | ✅ *"The items field is required"* |
+| Cola uitverkocht, bestelling Pizza + Cola | 422 en **geen** order | ✅ *"Cola is uitverkocht."* en 0 orders erbij |
+
+Daarna zijn alle testorders weer verwijderd.
+
+**Waarom zo? (beveiliging)**
+- **Validatie in de backend**: iedereen kan de API ook zonder React aanroepen (bijvoorbeeld met Postman). De backend is de plek waar **alle** verzoeken langs moeten.
+- **Prijs uit de database**: `validated()` gooit velden weg die niet in de regels staan, en de prijs nemen we nooit van de browser aan.
+- **`DB::transaction`**: alles of niets. Is één gerecht uitverkocht, dan wordt de hele bestelling teruggedraaid, zodat er nooit een halve bestelling in de keuken komt.
+- **`throttle:10,1`**: maximaal 10 bestellingen per minuut, tegen spam.
+
+---
+
 ## Samenwerken met Git
 
 1. **Altijd eerst** `git pull` voordat je begint met werken.
@@ -608,8 +659,11 @@ Alle antwoorden staan in een **`data`**-veld (standaard bij Laravel API Resource
 - [x] API aanzetten en eerste endpoint `GET /api/menu`
 - [x] Velden in de JSON bepalen met API Resources
 - [x] Inloggen voor personeel (Luoxi, `feature/auth`) reviewen en mergen
-- [ ] Overige API-endpoints (tafel, bestellen, keuken) – afspreken met Safa
-- [ ] Validatie van invoer
+- [x] `GET /api/tables/{qr_token}`
+- [x] `POST /api/orders` met validatie (FormRequest)
+- [ ] Keuken: `GET /api/orders` en `PATCH /api/orders/{id}` (alleen ingelogd, rol keuken)
+- [ ] Gerecht op uitverkocht zetten: `PATCH /api/dishes/{id}`
+- [ ] Foutmeldingen van de validatie in het Nederlands
 - [ ] Inloggen voor personeel (Laravel Sanctum) en rechten per rol
 - [ ] QR-code per tafel
 - [ ] Realtime keukenscherm (WebSockets)
