@@ -69,3 +69,15 @@ test('alleen de beheerder kan een QR-code downloaden', function () {
         ->assertOk()
         ->assertHeader('Content-Type', 'image/svg+xml');
 });
+
+test('alleen de beheerder krijgt de lijst met tafels', function () {
+    Sanctum::actingAs($this->keuken);
+    $this->getJson('/api/tables')->assertForbidden();
+
+    Sanctum::actingAs($this->beheerder);
+    $this->getJson('/api/tables')
+        ->assertOk()
+        ->assertJsonCount(10, 'data')
+        ->assertJsonPath('data.0.number', 1)
+        ->assertJsonMissingPath('data.0.qr_token');
+});

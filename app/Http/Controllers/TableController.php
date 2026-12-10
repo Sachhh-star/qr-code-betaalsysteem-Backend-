@@ -8,6 +8,12 @@ use chillerlan\QRCode\QROptions;
 
 class TableController extends Controller
 {
+    function index () {
+        return response()->json([
+            'data' => RestaurantTable::orderBy('number')->get(['id', 'number']),
+        ]);
+    }
+
     public function show(string $qrToken)
     {
         $table = RestaurantTable::where('qr_token', $qrToken)

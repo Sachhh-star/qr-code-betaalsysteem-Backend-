@@ -137,6 +137,7 @@ De enige **externe** API die we gebruiken is die van **Stripe** (betalen in test
 | `GET` | `/api/orders` | Keuken, bediening, beheerder (ingelogd) | Alle open bestellingen, oudste eerst, met allergenen en opmerkingen | ✅ klaar |
 | `PATCH` | `/api/orders/{id}` | Keuken, bediening, beheerder (ingelogd) | Status aanpassen: `nieuw`, `in_bereiding`, `klaar`, `uitgeserveerd` | ✅ klaar |
 | `PATCH` | `/api/dishes/{id}` | Keuken, bediening, beheerder (ingelogd) | Gerecht op uitverkocht of weer beschikbaar zetten (`is_available`) | ✅ klaar |
+| `GET` | `/api/tables` | Beheerder (ingelogd) | Lijst van alle tafels (`id`, `number`), zonder `qr_token` | ✅ klaar |
 | `GET` | `/api/tables/{id}/qr` | Beheerder (ingelogd) | QR-code van een tafel als SVG-afbeelding | ✅ klaar |
 | `POST` | `/api/orders/{id}/checkout` | Gast (met `qr_token` van de tafel) | Stripe-betaalpagina maken → `checkout_url` | ✅ klaar |
 | `GET` | `/api/payments/verify?session_id=...` | Gast | Bij Stripe nagaan of er echt betaald is → `open` of `betaald` | ✅ klaar |
@@ -843,6 +844,22 @@ php artisan reverb:start --debug
 - **401** = de server weet niet wie je bent (authenticatie). **403** = de server weet wie je bent, maar je mag het niet (autorisatie).
 - Een echte Stripe-betaling testen we niet automatisch: daarvoor moet een mens op *Pay* klikken en is internet nodig. We testen wel alle **beveiligingschecks** die vóór Stripe gebeuren. De echte betaling is met de hand getest (stap 26).
 - Deze tests zijn het bewijs voor het **testplan** (Marouf).
+
+---
+
+### Stap 28 – Lijst met tafels voor de beheerder (10 december)
+**Gedaan**
+- `TableController@index`: `RestaurantTable::orderBy('number')->get(['id', 'number'])` in een `data`-wrapper.
+- Route `GET /api/tables` in de groep `role:beheerder`.
+- Pest-test in `StaffTest`: keuken → 403, beheerder → 10 tafels, en **geen** `qr_token` in het antwoord (`assertJsonMissingPath`).
+
+**Getest**
+- `php artisan test` → ✅ **19 passed (49 assertions)**.
+
+**Waarom zo?**
+- De `qr_token` is geheim: wie hem heeft, kan voor die tafel bestellen en betalen. Hij staat alleen in de QR-afbeelding.
+- `GET /tables` en `GET /tables/{qrToken}` botsen niet: de eerste heeft geen extra stuk in de URL.
+- Methodes in een class zijn standaard `public`, maar we schrijven `public` er toch voor: dat is duidelijker.
 
 ---
 

@@ -16,7 +16,7 @@ Route::post('/orders', [OrderController::class, 'store'])->middleware('throttle:
 Route::post('/orders/{order}/checkout', [PaymentController::class, 'checkout'])->middleware('throttle:10,1');
 Route::get('/payments/verify', [PaymentController::class, 'verify']);
 
-Route::middleware('auth:sanctum')->group(function () { 
+Route::middleware('auth:sanctum')->group(function () {
     Route::post('/logout', [AuthController::class, 'logout']);
 
     Route::get('/me', [AuthController::class, 'me']);
@@ -26,6 +26,7 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::patch('/dishes/{dish}', [DishController::class, 'updateAvailability']);
     });
     Route::middleware('role:beheerder')->group(function () {
+        Route::get('/tables', [TableController::class, 'index']);
         Route::get('/tables/{table}/qr', [TableController::class, 'qr']);
     });
 });
