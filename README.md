@@ -861,6 +861,28 @@ php artisan reverb:start --debug
 - `GET /tables` en `GET /tables/{qrToken}` botsen niet: de eerste heeft geen extra stuk in de URL.
 - Methodes in een class zijn standaard `public`, maar we schrijven `public` er toch voor: dat is duidelijker.
 
+### Stap 29 – Inloggen met cookies, deel 1: instellingen (23 december)
+**Gedaan**
+- `bootstrap/app.php`: `$middleware->statefulApi()`, zodat de API ook cookies en sessies accepteert.
+- `bootstrap/app.php`: `validateCsrfTokens(except: [...])` voor de twee gastroutes `api/orders` en `api/orders/*/checkout`.
+- `config/cors.php` gemaakt met `php artisan config:publish cors`: alleen `FRONTEND_URL` is toegestaan en `supports_credentials` staat op `true`.
+- `.env`: `SANCTUM_STATEFUL_DOMAINS=localhost:5173` (zonder `http://`).
+
+**Getest**
+- `php artisan test` → ✅ **19 passed (49 assertions)**.
+- Bestellen als gast in de browser → ✅ werkt, geen fout 419.
+- Inloggen als keuken → ❌ fout 419 (CSRF token mismatch). Dat klopt op dit moment: de loginpagina stuurt de CSRF-code nog niet mee. Dat komt in de volgende delen.
+
+**Fouten onderweg**
+- `{order}` werkt niet in de lijst met uitzonderingen: daar moet `*` staan.
+- In `SANCTUM_STATEFUL_DOMAINS` stond eerst `http://`: Sanctum wil alleen de naam en de poort.
+- `npm run dev` stond aan in de map `backend` in plaats van `frontend`.
+
+**Waarom zo?**
+- JavaScript kan een `HttpOnly`-cookie niet lezen. Een token in `localStorage` wel, dus een cookie is veiliger.
+- Gasten loggen niet in en hebben geen CSRF-code. Daarom slaan alleen hun twee routes de controle over.
+- Met cookies mag `*` niet bij `allowed_origins`: we noemen precies één website.
+
 ---
 
 ## Samenwerken met Git

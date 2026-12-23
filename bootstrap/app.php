@@ -19,6 +19,13 @@ return Application::configure(basePath: dirname(__DIR__))
             'role' => EnsureUserHasRole::class,
         ]);
 
+        $middleware->statefulApi();
+
+        $middleware->validateCsrfTokens(except: [
+            'api/orders',
+            'api/orders/*/checkout'
+        ]);
+
         $middleware->redirectGuestsTo(fn () => null);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
