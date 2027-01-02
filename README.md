@@ -885,6 +885,62 @@ php artisan reverb:start --debug
 
 ---
 
+### Stap 30 – Foutmeldingen van de validatie in het Nederlands (Luoxi, 15 december)
+**Gedaan**
+- `lang/nl/validation.php`: alle standaard foutmeldingen van Laravel vertaald naar het Nederlands.
+- In hetzelfde bestand leesbare **veldnamen** (`attributes`): `items.*.quantity` heet in de melding `aantal`, `qr_token` heet `tafelcode`, enzovoort.
+- Twee eigen meldingen (`custom`): een lege bestelling → *"Kies minimaal één gerecht."*, een onbekende tafel → *"Deze tafel bestaat niet. Scan de QR-code opnieuw."*
+- De taal op Nederlands gezet: `APP_LOCALE=nl` in `.env.example`, standaard `nl` in `config/app.php`, en `APP_LOCALE=nl` in `phpunit.xml` zodat de tests altijd Nederlands gebruiken.
+- Pest-tests in `ValidatieTest` (4 tests).
+
+**Let op (iedereen in het team)**
+- Zet in je **eigen** `.env` ook `APP_LOCALE=nl`. De `.env` staat niet op GitHub, dus die moet je zelf aanpassen.
+
+**Getest**
+- Lege bestelling → 422 met *"Tafelcode is verplicht."* en *"Kies minimaal één gerecht."* ✅
+- Aantal 0 → *"Aantal moet minimaal 1 zijn."* ✅
+- Inloggen zonder gegevens → *"E-mailadres is verplicht."* en *"Wachtwoord is verplicht."* ✅
+- `php artisan test` → ✅ alle tests slagen, ook de oude: die controleren alleen **welk** veld fout is, niet de tekst.
+
+**Waarom zo?**
+- De meldingen komen direct bij de gast op het scherm. Een gast begrijpt *"Aantal moet minimaal 1 zijn."* beter dan *"The items.0.quantity field must be at least 1."*
+- Met `:Attribute` (hoofdletter A) begint de melding met een hoofdletter.
+- In de meldingen staat geen *de* of *het* voor de veldnaam (*"Aantal is ongeldig."*): zo klopt de zin voor elk woord.
+
+---
+
+### Stap 31 – Beveiliging controleren: SQL-injectie en XSS (Luoxi, 15 en 30 december)
+**Gecontroleerd**
+
+| Risico | Hoe het in onze code zit | Resultaat |
+|---|---|---|
+| **SQL-injectie** | Alle queries gaan via Eloquent (`where`, `firstOrFail`, route model binding). Nergens `DB::raw`, `whereRaw` of `DB::select` met eigen SQL. Eloquent gebruikt **prepared statements**: invoer wordt nooit als SQL uitgevoerd. | ✅ veilig |
+| **XSS** | De backend stuurt alleen **JSON** (`Content-Type: application/json`), geen HTML. React zet tekst standaard veilig op het scherm. | ✅ veilig, **zolang** de frontend geen `dangerouslySetInnerHTML` gebruikt |
+| **Mass assignment** | Alle models hebben `Fillable`. `role` staat **niet** in `Fillable` van `User`. Bij bestellen gebruiken we alleen `$request->validated()`. | ✅ veilig |
+| **Prijs aanpassen** | De prijs komt altijd uit de database, nooit uit het verzoek (al getest in `OrderTest`). | ✅ veilig |
+| **Brute force op inloggen** | `throttle:5,1`: maximaal 5 pogingen per minuut. | ✅ |
+| **Te lange invoer** | Opmerking max. 255 tekens, aantal max. 20. | ✅ |
+| **Andere websites (CORS)** | `config/cors.php` (stap 29): alleen `FRONTEND_URL` is toegestaan, geen `*`. | ✅ veilig |
+| **CSRF** | Met cookies (stap 29) controleert Laravel de CSRF-code. Alleen `api/orders` en `api/orders/*/checkout` slaan die over: daar logt niemand in, en zonder de geheime `qr_token` van de tafel lukt het toch niet. | ✅ veilig |
+
+**Pest-tests in `BeveiligingTest` (8 tests)**
+- SQL-injectie in de tafelcode (URL en bestelling), in het gerecht-id en bij inloggen → geen tafel, geen toegang, en alle tabellen bestaan nog. ✅
+- `<script>alert("xss")</script>` als opmerking → wordt als **gewone tekst** bewaard en als JSON teruggestuurd, niet uitgevoerd. ✅
+- Opmerking van 256 tekens → 422. ✅
+- Bij inloggen zelf `role: beheerder` meesturen → je blijft gewoon `keuken`. ✅
+- Verzoek vanaf een andere website → die website krijgt **geen** toestemming van CORS, alleen `FRONTEND_URL`. ✅
+
+**Getest**
+- `php artisan test` → ✅ **31 passed**.
+
+**Advies voor later (nog niet aangepast)**
+- **Frontend (Safa):** gebruik nooit `dangerouslySetInnerHTML` voor opmerkingen of namen van gerechten.
+- **Op een echte server:** `APP_DEBUG=false`, anders ziet een bezoeker bij een fout de code en instellingen.
+- **Tokens van personeel** verlopen nu nooit (`'expiration' => null` in `config/sanctum.php`). Zodra het inloggen met cookies af is (stap 29 en verder), is dat geen probleem meer: een sessie verloopt na `SESSION_LIFETIME` minuten. Blijven we tokens gebruiken, stel dan bijvoorbeeld 12 uur in.
+- Het kanaal `kitchen` is openbaar, maar stuurt alleen `id` en `status` (zie stap 25).
+
+---
+
 ## Samenwerken met Git
 
 1. **Altijd eerst** `git pull` voordat je begint met werken.
@@ -938,11 +994,11 @@ php artisan reverb:start --debug
 - [x] `POST /api/orders` met validatie (FormRequest)
 - [x] Keuken: `GET /api/orders` en `PATCH /api/orders/{id}` (alleen ingelogd personeel)
 - [x] Gerecht op uitverkocht zetten: `PATCH /api/dishes/{id}`
-- [ ] Foutmeldingen van de validatie in het Nederlands
+- [x] Foutmeldingen van de validatie in het Nederlands
 - [x] Inloggen voor personeel (Laravel Sanctum) en rechten per rol
 - [x] QR-code per tafel
 - [x] Realtime seintje voor de keuken (Reverb, kanaal `kitchen`)
 - [ ] Keukenscherm in React dat luistert naar `order.changed`
 - [x] Betalen met Stripe (testmodus)
-- [x] Tests met Pest (18 tests)
-- [ ] Beveiliging controleren (SQL-injectie, XSS)
+- [x] Tests met Pest (31 tests)
+- [x] Beveiliging controleren (SQL-injectie, XSS)
